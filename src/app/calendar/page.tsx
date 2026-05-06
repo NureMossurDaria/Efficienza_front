@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/Button/Button';
 import styles from './page.module.css';
 import { auth, tasks as tasksApi, projects as projectsApi } from '@/api/api';
 import { addTaskToGoogleCalendar } from '@/utils/googleCalendar';
+import { toast } from 'react-hot-toast';
 
 // Типи даних
 interface CalendarTask {
@@ -48,6 +49,7 @@ export default function CalendarPage() {
   const [viewMode, setViewMode] = useState<'month' | 'week' | 'day'>('month');
   const [user, setUser] = useState<any>(null);
   const [recentProjects, setRecentProjects] = useState<any[]>([]);
+  const [userProjects, setUserProjects] = useState<any[]>([]);
   
   // Завантаження даних користувача, проектів та задач
   useEffect(() => {
@@ -60,58 +62,119 @@ export default function CalendarPage() {
           return;
         }
         
-        // Отримуємо дані користувача
-        const userResponse = await auth.me();
-        setUser(userResponse.data);
-        
-        // Отримуємо проекти для сайдбару
-        const projectsResponse = await projectsApi.getAll();
-        setRecentProjects(projectsResponse.data.slice(0, 3));
-        
-        // Отримуємо всі задачі з дедлайнами
-        const upcomingTasks = await tasksApi.getUpcoming(30); // Задачі на наступні 30 днів
-        const overdueTasks = await tasksApi.getOverdue(); // Прострочені задачі
-        
-        // Об'єднуємо задачі та форматуємо їх для календаря
-        const allTasks = [...upcomingTasks.data, ...overdueTasks.data];
-        
-        // Отримуємо деталі проектів для всіх задач
-        const projectIds = [...new Set(allTasks.map(task => task.projectId))];
-        const projectsData = await Promise.all(
-          projectIds.map(async (id) => {
+        // Отримуємо дані користувача та проекти
+        try {
+          // Отримуємо дані користувача
+          const userResponse = await auth.me();
+          setUser(userResponse.data);
+          
+          // Спробуємо отримати проекти користувача через різні ендпоінти
+          let projects = [];
+          
+          try {
+            // Спочатку спробуємо через getUserProjects
+            const userProjectsResponse = await projectsApi.getUserProjects();
+            projects = userProjectsResponse.data || [];
+          } catch (userProjectsError) {
+            console.log('getUserProjects failed, trying getAll:', userProjectsError);
+            
             try {
-              const response = await projectsApi.getById(id);
-              return response.data;
-            } catch (error) {
-              console.error(`Error fetching project ${id}:`, error);
-              return { id, name: 'Невідомий проект' };
+              // Якщо не вдалося, спробуємо через getAll
+              const allProjectsResponse = await projectsApi.getAll();
+              projects = allProjectsResponse.data || [];
+            } catch (allProjectsError) {
+              console.log('getAll projects also failed:', allProjectsError);
+              
+              try {
+                // Останній шанс - спробуємо через recent projects
+                const recentProjectsResponse = await auth.getRecentProjects();
+                projects = recentProjectsResponse.data || [];
+                console.log('Using recent projects as fallback');
+              } catch (recentError) {
+                console.log('All project endpoints failed:', recentError);
+                projects = [];
+              }
             }
-          })
-        );
+          }
+          
+          setUserProjects(projects);
+          
+          // Встановлюємо недавні проекти (беремо перші 5)
+          setRecentProjects(projects.slice(0, 5));
+          
+          // Завантажуємо задачі з проектів користувача
+          const allTasks: CalendarTask[] = [];
+          
+          if (projects.length === 0) {
+            console.log('No projects found for user');
+          } else {
+            console.log(`Found ${projects.length} projects, loading tasks...`);
+            
+            // Для кожного проекту отримуємо його задачі
+            for (const project of projects) {
+              try {
+                const projectTasksResponse = await tasksApi.getAll(project.id);
+                const projectTasks = projectTasksResponse.data || [];
+                
+                // Фільтруємо тільки задачі з дедлайнами
+                const tasksWithDeadlines = projectTasks.filter((task: any) => task.deadline);
+                
+                if (tasksWithDeadlines.length > 0) {
+                  console.log(`Found ${tasksWithDeadlines.length} tasks with deadlines in project: ${project.name}`);
+                }
+                
+                // Форматуємо задачі для календаря
+                const formattedTasks = tasksWithDeadlines.map((task: any) => ({
+                  id: task.id,
+                  title: task.title,
+                  description: task.description || '',
+                  projectId: task.projectId || project.id,
+                  projectName: project.name,
+                  createdAt: task.createdAt,
+                  deadline: task.deadline,
+                  columnId: task.columnId,
+                  columnName: task.columnName || 'Задачі',
+                }));
+                
+                allTasks.push(...formattedTasks);
+              } catch (projectError) {
+                console.error(`Error fetching tasks for project ${project.name} (${project.id}):`, projectError);
+                
+            //@ts-ignore
+              if (projectError?.response?.status === 401) {
+                  localStorage.removeItem('authToken');
+                  toast.error('Сесія закінчилась. Перенаправляємо на сторінку входу...');
+                  router.push('/auth/login');
+                  return;
+                }
+                // Для інших помилок просто пропускаємо цей проект і продовжуємо
+              }
+            }
+            
+            console.log(`Total tasks with deadlines loaded: ${allTasks.length}`);
+          }
+          
+          setTasks(allTasks);
+          
+        } catch (authError) {
+          console.error('Authentication error:', authError);
+          //@ts-ignore
+          if (authError?.response?.status === 401) {
+            localStorage.removeItem('authToken');
+            toast.error('Сесія закінчилась. Будь ласка, увійдіть знову.');
+            router.push('/auth/login');
+          } else {
+            // Якщо це інша помилка, показуємо її але не виходимо
+            console.error('Non-auth error:', authError);
+            toast.error('Помилка при завантаженні даних');
+          }
+          return;
+        }
         
-        // Створюємо мапу проектів для швидкого доступу
-        const projectsMap = projectsData.reduce((map, project) => {
-          map[project.id] = project.name;
-          return map;
-        }, {});
-        
-        // Форматуємо задачі для календаря
-        const formattedTasks = allTasks.map(task => ({
-          id: task.id,
-          title: task.title,
-          description: task.description || '',
-          projectId: task.projectId,
-          projectName: projectsMap[task.projectId] || 'Невідомий проект',
-          createdAt: task.createdAt,
-          deadline: task.deadline,
-          columnId: task.columnId,
-          columnName: task.columnName || 'Задачі',
-        }));
-        
-        setTasks(formattedTasks);
-        setIsLoading(false);
       } catch (error) {
         console.error('Error fetching data:', error);
+        toast.error('Помилка при завантаженні даних');
+      } finally {
         setIsLoading(false);
       }
     };
@@ -119,27 +182,61 @@ export default function CalendarPage() {
     fetchData();
   }, [router]);
   
+  // Функція для перезавантаження задач
+  const reloadTasks = async () => {
+    try {
+      const allTasks: CalendarTask[] = [];
+      
+      // Використовуємо збережені проекти користувача
+      for (const project of userProjects) {
+        try {
+          const projectTasksResponse = await tasksApi.getAll(project.id);
+          const projectTasks = projectTasksResponse.data || [];
+          
+          // Фільтруємо тільки задачі з дедлайнами
+          const tasksWithDeadlines = projectTasks.filter((task: any) => task.deadline);
+          
+          // Форматуємо задачі для календаря
+          const formattedTasks = tasksWithDeadlines.map((task: any) => ({
+            id: task.id,
+            title: task.title,
+            description: task.description || '',
+            projectId: task.projectId || project.id,
+            projectName: project.name,
+            createdAt: task.createdAt,
+            deadline: task.deadline,
+            columnId: task.columnId,
+            columnName: task.columnName || 'Задачі',
+          }));
+          
+          allTasks.push(...formattedTasks);
+        } catch (projectError) {
+          console.error(`Error fetching tasks for project ${project.id}:`, projectError);
+        }
+      }
+      
+      setTasks(allTasks);
+    } catch (error) {
+      console.error('Error reloading tasks:', error);
+      toast.error('Помилка при оновленні задач');
+    }
+  };
+  
   // Отримання днів для календаря
   const calendarDays = useMemo(() => {
     if (viewMode === 'month') {
-      // Початок та кінець місяця
       const monthStart = startOfMonth(currentMonth);
       const monthEnd = endOfMonth(currentMonth);
-      
-      // Початок та кінець календаря (з урахуванням днів з попереднього і наступного місяців)
-      const calendarStart = startOfWeek(monthStart, { weekStartsOn: 1 }); // Понеділок
+      const calendarStart = startOfWeek(monthStart, { weekStartsOn: 1 });
       const calendarEnd = endOfWeek(monthEnd, { weekStartsOn: 1 });
       
-      // Отримуємо всі дні для відображення в календарі
       return eachDayOfInterval({ start: calendarStart, end: calendarEnd });
     } else if (viewMode === 'week') {
-      // Початок та кінець тижня
       const weekStart = startOfWeek(currentMonth, { weekStartsOn: 1 });
       const weekEnd = endOfWeek(currentMonth, { weekStartsOn: 1 });
       
       return eachDayOfInterval({ start: weekStart, end: weekEnd });
     } else {
-      // Режим дня - повертаємо тільки поточний день
       return [currentMonth];
     }
   }, [currentMonth, viewMode]);
@@ -149,30 +246,23 @@ export default function CalendarPage() {
     return tasks.filter(task => {
       if (!task.deadline) return false;
       
-      const deadlineDate = parseISO(task.deadline);
-      return isSameDay(deadlineDate, day);
+      try {
+        const deadlineDate = parseISO(task.deadline);
+        return isSameDay(deadlineDate, day);
+      } catch (error) {
+        console.error(`Error parsing deadline for task ${task.id}:`, error);
+        return false;
+      }
     });
   };
   
   // Переходи по календарю
   const nextMonth = () => {
-    if (viewMode === 'month') {
-      setCurrentMonth(addMonths(currentMonth, 1));
-    } else if (viewMode === 'week') {
-      setCurrentMonth(addMonths(currentMonth, 1));
-    } else {
-      setCurrentMonth(addMonths(currentMonth, 1));
-    }
+    setCurrentMonth(addMonths(currentMonth, 1));
   };
   
   const prevMonth = () => {
-    if (viewMode === 'month') {
-      setCurrentMonth(subMonths(currentMonth, 1));
-    } else if (viewMode === 'week') {
-      setCurrentMonth(subMonths(currentMonth, 1));
-    } else {
-      setCurrentMonth(subMonths(currentMonth, 1));
-    }
+    setCurrentMonth(subMonths(currentMonth, 1));
   };
   
   // Перехід до поточної дати
@@ -188,32 +278,96 @@ export default function CalendarPage() {
   
   const closeTaskDetails = () => {
     setIsTaskDetailsOpen(false);
+    setSelectedTask(null);
   };
   
   // Функції роботи з задачами
   const handleEditTask = () => {
     setIsTaskDetailsOpen(false);
-    // Перенаправлення на проект з фокусом на задачі
     if (selectedTask?.projectId) {
       router.push(`/dashboard/${selectedTask.projectId}`);
     }
   };
   
-  const handleDeleteTask = async () => {
-    if (!selectedTask) return;
+const handleDeleteTask = async () => {
+  if (!selectedTask) return;
+  
+  // Перевіряємо токен перед видаленням
+  const token = localStorage.getItem('authToken');
+  if (!token) {
+    toast.error('Сесія закінчилась. Перенаправляємо на сторінку входу...');
+    router.push('/auth/login');
+    return;
+  }
+  
+  try {
+    console.log('=== CALENDAR DELETE DEBUG ===');
+    console.log('Task to delete:', {
+      id: selectedTask.id,
+      title: selectedTask.title,
+      projectId: selectedTask.projectId,
+      columnId: selectedTask.columnId,
+      type: typeof selectedTask.id
+    });
     
-    try {
-      // Видаляємо задачу через API
-      await tasksApi.delete(selectedTask.id);
-      
-      // Оновлюємо локальний стан
-      setTasks(tasks.filter(task => task.id !== selectedTask.id));
-      setIsTaskDetailsOpen(false);
-    } catch (error) {
-      console.error('Error deleting task:', error);
-      // Тут можна додати обробку помилки, наприклад, показати повідомлення користувачу
+    // Перевіряємо що ID є валідним
+    if (!selectedTask.id || selectedTask.id === 'undefined' || selectedTask.id === '') {
+      throw new Error('Invalid task ID: ' + selectedTask.id);
     }
-  };
+    
+    // Використовуємо той самий API що і в Task компоненті
+    console.log('Calling tasksApi.delete with ID:', selectedTask.id);
+    await tasksApi.delete(selectedTask.id);
+    
+    console.log('Task deleted successfully via API');
+    
+    // Оновлюємо локальний стан - видаляємо задачу зі списку
+    setTasks(prevTasks => {
+      const updatedTasks = prevTasks.filter(task => task.id !== selectedTask.id);
+      console.log('Local state updated. Tasks before:', prevTasks.length, 'after:', updatedTasks.length);
+      return updatedTasks;
+    });
+    
+    toast.success('Задачу успішно видалено');
+    setIsTaskDetailsOpen(false);
+    setSelectedTask(null);
+    
+    // Перезавантажуємо задачі для синхронізації
+    setTimeout(async () => {
+      console.log('Reloading tasks for synchronization...');
+      await reloadTasks();
+    }, 1000);
+    
+  } catch (error: any) {
+    console.error('=== DELETE ERROR ===');
+    console.error('Full error object:', error);
+    console.error('Error response:', error?.response);
+    console.error('Error status:', error?.response?.status);
+    console.error('Error data:', error?.response?.data);
+    
+    // Перевіряємо тип помилки
+    if (error?.response?.status === 401) {
+      localStorage.removeItem('authToken');
+      toast.error('Сесія закінчилась. Перенаправляємо на сторінку входу...');
+      router.push('/auth/login');
+    } else if (error?.response?.status === 404) {
+      // Задача вже не існує на сервері - це OK, видаляємо з локального стану
+      console.log('Task not found on server (404), removing from local state');
+      setTasks(prevTasks => prevTasks.filter(task => task.id !== selectedTask.id));
+      toast.success('Задачу видалено');
+      setIsTaskDetailsOpen(false);
+      setSelectedTask(null);
+    } else if (error?.response?.status === 403) {
+      toast.error('У вас немає прав для видалення цієї задачі');
+    } else if (error?.message?.includes('Invalid task ID')) {
+      toast.error('Помилка: некоректний ID задачі');
+      console.error('Task ID validation failed for:', selectedTask.id);
+    } else {
+      toast.error('Помилка при видаленні задачі. Спробуйте ще раз.');
+      console.error('Unknown delete error, not updating local state');
+    }
+  }
+};
   
   const handleAddToCalendar = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -221,16 +375,16 @@ export default function CalendarPage() {
     if (!selectedTask) return;
     
     try {
-      // Використовуємо утиліту для додавання в Google Calendar
       addTaskToGoogleCalendar({
         title: selectedTask.title,
         description: selectedTask.description,
         deadline: selectedTask.deadline,
         projectName: selectedTask.projectName,
       });
+      toast.success('Задачу додано до Google Calendar');
     } catch (error) {
       console.error('Error adding to Google Calendar:', error);
-      // Тут можна показати повідомлення про помилку
+      toast.error('Помилка при додаванні до Google Calendar');
     }
   };
   
@@ -244,9 +398,9 @@ export default function CalendarPage() {
     
     return (
       <div className={styles.tasksList}>
-        {tasksForDay.map((task) => (
+        {tasksForDay.map((task, idx) => (
           <div
-            key={task.id}
+            key={`${task.id}-${idx}`}
             className={styles.taskCard}
             onClick={() => openTaskDetails(task)}
           >
@@ -293,6 +447,11 @@ export default function CalendarPage() {
         <div className={styles.calendarHeader}>
           <div className={styles.calendarTitle}>
             <h1>Календар задач</h1>
+            <div className={styles.taskCount}>
+              {tasks.length > 0 && (
+                <span>Знайдено задач з дедлайнами: {tasks.length}</span>
+              )}
+            </div>
           </div>
           
           <div className={styles.calendarControls}>
@@ -348,6 +507,20 @@ export default function CalendarPage() {
                 <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" strokeWidth="2" fill="none">
                   <polyline points="9 18 15 12 9 6" />
                 </svg>
+              </Button>
+              
+              <Button 
+                variant="outline"
+                size="sm"
+                onClick={reloadTasks}
+                aria-label="Оновити задачі"
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" strokeWidth="2" fill="none">
+                  <polyline points="23 4 23 10 17 10" />
+                  <polyline points="1 20 1 14 7 14" />
+                  <path d="m3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                </svg>
+                Оновити
               </Button>
             </div>
             
@@ -410,25 +583,43 @@ export default function CalendarPage() {
             ))}
           </div>
         </div>
+        
+        {/* Повідомлення коли немає задач */}
+        {tasks.length === 0 && !isLoading && (
+          <div className={styles.emptyState}>
+            <div className={styles.emptyIcon}>📅</div>
+            <h3>Задач з дедлайнами не знайдено</h3>
+            <p>Створіть нові задачі в ваших проектах і встановіть для них дедлайни, щоб вони відобразились у календарі.</p>
+            <Button 
+              variant="primary"
+              onClick={() => router.push('/dashboard')}
+            >
+              Перейти до проектів
+            </Button>
+          </div>
+        )}
       </div>
       
       {/* Модальне вікно з деталями задачі */}
       {selectedTask && (
         <TaskDetailsModal
-          isOpen={isTaskDetailsOpen}
-          onClose={closeTaskDetails}
-          task={{
-            id: selectedTask.id,
-            title: selectedTask.title,
-            description: selectedTask.description,
-            createdAt: selectedTask.createdAt,
-            deadline: selectedTask.deadline,
-            labels: [selectedTask.projectName, selectedTask.columnName],
-          }}
-          onEdit={handleEditTask}
-          onDelete={handleDeleteTask}
-          onAddToCalendar={handleAddToCalendar}
-        />
+        isOpen={isTaskDetailsOpen}
+        onClose={closeTaskDetails}
+        task={{
+          id: selectedTask.id,
+          title: selectedTask.title,
+          description: selectedTask.description,
+          createdAt: selectedTask.createdAt,
+          deadline: selectedTask.deadline,
+          labels: [selectedTask.projectName, selectedTask.columnName],
+         
+        }}
+        onEdit={handleEditTask}
+        // onDelete={handleDeleteTask} - УБИРАЕМ
+        onAddToCalendar={handleAddToCalendar}
+        context="calendar" // Указываем контекст календаря
+        hideDeleteButton={true} // Явно скрываем кнопку удаления
+      />
       )}
     </MainLayout>
   );

@@ -18,6 +18,7 @@ const CreateColumnModal: React.FC<CreateColumnModalProps> = ({
   onClose,
   onAddColumn,
   isLoading = false
+  
 }) => {
   const [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null);

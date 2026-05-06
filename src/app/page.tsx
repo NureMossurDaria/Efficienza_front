@@ -73,7 +73,7 @@ export default function HomePage() {
             Управляйте проектами <span className={styles.highlight}>ефективно</span>
           </h1>
           <p className={styles.heroSubtitle}>
-            KanbanFlow допомагає командам та індивідуальним користувачам 
+            Efficienza допомагає командам та індивідуальним користувачам 
             організувати роботу, відстежувати прогрес та дотримуватися дедлайнів.
           </p>
           <div className={styles.heroCta}>
@@ -82,17 +82,13 @@ export default function HomePage() {
                 Почати безкоштовно
               </Button>
             </Link>
-            <Link href="/features">
-              <Button variant="outline" size="lg">
-                Дізнатись більше
-              </Button>
-            </Link>
+            
           </div>
         </div>
         <div className={styles.heroImage}>
           <img 
             src="/hero.png" 
-            alt="KanbanFlow демонстрація" 
+            alt="Efficienza демонстрація" 
             width={600} 
             height={400} 
           />
@@ -175,14 +171,14 @@ export default function HomePage() {
         <div className={styles.sectionHeader}>
           <h2 className={styles.sectionTitle}>Наші користувачі говорять</h2>
           <p className={styles.sectionSubtitle}>
-            KanbanFlow допомагає сотням компаній та індивідуальних користувачів покращити їх продуктивність
+            Efficienza допомагає сотням компаній та індивідуальних користувачів покращити їх продуктивність
           </p>
         </div>
 
         <div className={styles.testimonialsList}>
           <div className={styles.testimonialCard}>
             <p className={styles.testimonialText}>
-              "KanbanFlow повністю змінив те, як наша команда організовує роботу. 
+              "Efficienza повністю змінив те, як наша команда організовує роботу. 
               Інтуїтивний інтерфейс та інтеграція з Google Calendar зробили нашу роботу набагато ефективнішою."
             </p>
             <div className={styles.testimonialAuthor}>
@@ -196,7 +192,7 @@ export default function HomePage() {
 
           <div className={styles.testimonialCard}>
             <p className={styles.testimonialText}>
-              "Як фрілансер, я користуюсь KanbanFlow для відстеження всіх своїх проектів. 
+              "Як фрілансер, я користуюсь Efficienza для відстеження всіх своїх проектів. 
               Сповіщення про дедлайни допомагають мені не пропускати важливі терміни."
             </p>
             <div className={styles.testimonialAuthor}>
@@ -215,7 +211,7 @@ export default function HomePage() {
         <div className={styles.ctaContent}>
           <h2 className={styles.ctaTitle}>Готові підвищити вашу продуктивність?</h2>
           <p className={styles.ctaSubtitle}>
-            Приєднуйтесь до тисяч користувачів, які вже використовують KanbanFlow
+            Приєднуйтесь до тисяч користувачів, які вже використовують Efficienza
             для ефективного управління своїми проектами.
           </p>
           <div className={styles.ctaButtons}>
@@ -239,54 +235,16 @@ export default function HomePage() {
                 <rect x="14" y="14" width="7" height="7" rx="1" />
                 <rect x="3" y="14" width="7" height="7" rx="1" />
               </svg>
-              <span className={styles.logoText}>KanbanFlow</span>
+              <span className={styles.logoText}>Efficienza</span>
             </Link>
             <p className={styles.footerTagline}>
               Ефективне управління проектами та задачами
             </p>
           </div>
-
-          <div className={styles.footerLinks}>
-            <div className={styles.footerLinkGroup}>
-              <h4 className={styles.footerLinkTitle}>Продукт</h4>
-              <ul className={styles.footerLinkList}>
-                <li><Link href="/features">Можливості</Link></li>
-                <li><Link href="/pricing">Ціни</Link></li>
-                <li><Link href="/updates">Оновлення</Link></li>
-              </ul>
-            </div>
-
-            <div className={styles.footerLinkGroup}>
-              <h4 className={styles.footerLinkTitle}>Компанія</h4>
-              <ul className={styles.footerLinkList}>
-                <li><Link href="/about">Про нас</Link></li>
-                <li><Link href="/contact">Контакти</Link></li>
-                <li><Link href="/careers">Кар'єра</Link></li>
-              </ul>
-            </div>
-
-            <div className={styles.footerLinkGroup}>
-              <h4 className={styles.footerLinkTitle}>Ресурси</h4>
-              <ul className={styles.footerLinkList}>
-                <li><Link href="/blog">Блог</Link></li>
-                <li><Link href="/help">Допомога</Link></li>
-                <li><Link href="/api">API</Link></li>
-              </ul>
-            </div>
-
-            <div className={styles.footerLinkGroup}>
-              <h4 className={styles.footerLinkTitle}>Правові документи</h4>
-              <ul className={styles.footerLinkList}>
-                <li><Link href="/terms">Умови використання</Link></li>
-                <li><Link href="/privacy">Політика конфіденційності</Link></li>
-                <li><Link href="/gdpr">GDPR</Link></li>
-              </ul>
-            </div>
-          </div>
         </div>
 
         <div className={styles.footerCopyright}>
-          <p>&copy; {new Date().getFullYear()} KanbanFlow. Всі права захищені.</p>
+          <p>&copy; {new Date().getFullYear()} Efficienza.</p>
         </div>
       </footer>
     </div>

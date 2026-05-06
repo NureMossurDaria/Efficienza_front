@@ -26,80 +26,87 @@ const Column: React.FC<ColumnProps> = ({
   onUpdateTask, 
   onDeleteTask,
   onDeleteColumn
+  
 }) => {
   const [isAddTaskModalOpen, setIsAddTaskModalOpen] = useState(false);
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const [isAddingTask, setIsAddingTask] = useState(false);
   const [isDeletingColumn, setIsDeletingColumn] = useState(false);
-  // Remove the problematic columns state that has an undefined initialColumns
-  // const [columns, setColumns] = useState<ColumnType[]>(initialColumns);
+
+  // Валідація колонки - якщо колонка не валідна, не рендеримо компонент
+  if (!column || !column.id || typeof column.id !== 'string' || column.id.trim() === '') {
+    console.error('Invalid column data:', column);
+    return null;
+  }
 
   // Додавання нової задачі
   const handleAddTask = async (title: string, description: string, deadline?: string) => {
+    if (!title.trim()) {
+      alert('Назва задачі не може бути пустою');
+      return;
+    }
+
     setIsAddingTask(true);
     try {
       await onAddTask(column.id, title, description, deadline);
       setIsAddTaskModalOpen(false);
     } catch (error) {
       console.error('Error adding task:', error);
-      // Обробка помилки при додаванні задачі
+      alert('Помилка при створенні задачі. Спробуйте ще раз.');
     } finally {
       setIsAddingTask(false);
     }
   };
   
-  // Removed handleCreateColumn as it's not correctly implemented
-  // This functionality should be handled by the parent component
-  
   // Видалення колонки з підтвердженням
   const handleDeleteColumn = async () => {
-    if (tasks.length > 0) {
+    const taskCount = tasks?.length || 0;
+    
+    if (taskCount > 0) {
       const confirm = window.confirm(
-        `Колонка "${column.title}" містить ${tasks.length} задач. Ви впевнені, що хочете видалити колонку та всі її задачі?`
+        `Колонка "${column.title}" містить ${taskCount} задач. Ви впевнені, що хочете видалити колонку та всі її задачі?`
       );
       
-      if (confirm) {
-        setIsDeletingColumn(true);
-        try {
-          await onDeleteColumn(column.id);
-        } catch (error) {
-          console.error('Error deleting column:', error);
-          // Обробка помилки при видаленні колонки
-        } finally {
-          setIsDeletingColumn(false);
-        }
-      }
-    } else {
-      setIsDeletingColumn(true);
-      try {
-        await onDeleteColumn(column.id);
-      } catch (error) {
-        console.error('Error deleting column:', error);
-        // Обробка помилки при видаленні колонки
-      } finally {
-        setIsDeletingColumn(false);
+      if (!confirm) {
+        setIsOptionsOpen(false);
+        return;
       }
     }
     
-    setIsOptionsOpen(false);
+    setIsDeletingColumn(true);
+    try {
+      await onDeleteColumn(column.id);
+    } catch (error) {
+      console.error('Error deleting column:', error);
+      alert('Помилка при видаленні колонки. Спробуйте ще раз.');
+    } finally {
+      setIsDeletingColumn(false);
+      setIsOptionsOpen(false);
+    }
   };
   
   // Оновлення назви колонки
   const handleUpdateColumnTitle = async (newTitle: string) => {
+    if (!newTitle.trim()) {
+      alert('Назва колонки не може бути пустою');
+      return;
+    }
+
     try {
       // Викликаємо API для оновлення назви колонки
-      await columnsApi.update(column.id, { title: newTitle });
+      await columnsApi.update(column.id, { title: newTitle.trim() });
       
       // Тут можна оновити локальний стан, якщо потрібно
       // onUpdateColumn(column.id, { title: newTitle });
     } catch (error) {
       console.error('Error updating column title:', error);
+      alert('Помилка при оновленні назви колонки. Спробуйте ще раз.');
     }
   };
   
   // Визначення кольору колонки на основі заголовка
   const getColumnColorClass = () => {
-    const title = column.title.toLowerCase();
+    const title = (column.title || '').toLowerCase();
     
     if (title.includes('todo') || title.includes('to do') || title.includes('задачі')) {
       return styles.columnTodo;
@@ -114,8 +121,15 @@ const Column: React.FC<ColumnProps> = ({
     }
   };
 
+  // Створюємо безпечний droppableId - використовуємо оригінальний ID для задач
+  const taskDroppableId = column.id; // Для задач використовуємо оригінальний ID
+  const safeDraggableId = `column-${column.id}`; // Для колонок додаємо префікс
+
+  // Переконуємося, що tasks є масивом
+  const safeTasks = Array.isArray(tasks) ? tasks : [];
+
   return (
-    <Draggable draggableId={column.id} index={index} isDragDisabled={isDeletingColumn}>
+    <Draggable draggableId={safeDraggableId} index={index} isDragDisabled={isDeletingColumn}>
       {(provided) => (
         <div 
           className={`${styles.column} ${getColumnColorClass()} ${isDeletingColumn ? styles.deleting : ''}`}
@@ -127,8 +141,8 @@ const Column: React.FC<ColumnProps> = ({
             {...provided.dragHandleProps}
           >
             <div className={styles.columnTitle}>
-              <h3>{column.title}</h3>
-              <div className={styles.taskCount}>{tasks.length}</div>
+              <h3>{column.title || 'Без назви'}</h3>
+              <div className={styles.taskCount}>{safeTasks.length}</div>
             </div>
             
             <div className={styles.columnActions}>
@@ -176,24 +190,32 @@ const Column: React.FC<ColumnProps> = ({
             </div>
           </div>
           
-          <Droppable droppableId={column.id} type="task" isDropDisabled={isDeletingColumn}>
+          <Droppable droppableId={taskDroppableId} type="task" isDropDisabled={isDeletingColumn}>
             {(provided, snapshot) => (
               <div 
                 className={`${styles.taskList} ${snapshot.isDraggingOver ? styles.draggingOver : ''}`}
                 ref={provided.innerRef}
                 {...provided.droppableProps}
               >
-                {tasks.map((task, index) => (
-                  <Task 
-                    key={task.id}
-                    task={task}
-                    index={index}
-                    columnId={column.id}
-                    onUpdateTask={onUpdateTask}
-                    onDeleteTask={onDeleteTask}
-                    isColumnDeleting={isDeletingColumn}
-                  />
-                ))}
+                {safeTasks.map((task, taskIndex) => {
+                  // Додаткова валідація для задач
+                  if (!task || !task.id) {
+                    console.warn('Invalid task found:', task);
+                    return null;
+                  }
+                  
+                  return (
+                    <Task 
+                      key={task.id} // Використовуємо task.id як ключ
+                      task={task}
+                      index={taskIndex}
+                      columnId={column.id}
+                      onUpdateTask={onUpdateTask}
+                      onDeleteTask={onDeleteTask}
+                      isColumnDeleting={isDeletingColumn}
+                    />
+                  );
+                })}
                 {provided.placeholder}
                 
                 <button 
@@ -214,7 +236,7 @@ const Column: React.FC<ColumnProps> = ({
             isOpen={isAddTaskModalOpen}
             onClose={() => setIsAddTaskModalOpen(false)}
             onAddTask={handleAddTask}
-            columnTitle={column.title}
+            columnTitle={column.title || 'Колонка'}
             isLoading={isAddingTask}
           />
         </div>

@@ -147,7 +147,7 @@ useEffect(() => {
               <rect x="14" y="14" width="7" height="7" rx="1" />
               <rect x="3" y="14" width="7" height="7" rx="1" />
             </svg>
-            {!isCollapsed && <span className={styles.logoText}>KanbanFlow</span>}
+            {!isCollapsed && <span className={styles.logoText}>Efficienza</span>}
           </Link>
           
           <button
@@ -198,7 +198,6 @@ useEffect(() => {
         
         <div className={styles.bottomNav}>
           <NavLink path="/profile" icon={profileIcon} label="Профіль" />
-          <NavLink path="/settings" icon={settingsIcon} label="Налаштування" />
         </div>
       </aside>
     </>

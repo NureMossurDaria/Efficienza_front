@@ -38,13 +38,39 @@ export interface KanbanBoard {
 
 interface BoardProps {
   board: KanbanBoard;
-  onBoardChange: (updatedBoard: KanbanBoard) => void;
+  onBoardChange: (board: KanbanBoard) => void;
+  onAddColumn: (title: string) => Promise<void>;
+  onAddTask: (columnId: string, title: string, desc: string, deadline?: string) => Promise<void>;
+  onUpdateTask: (taskId: string, updated: Partial<Task>) => Promise<void>;
+  onDeleteTask: (taskId: string, columnId: string) => Promise<void>;
 }
 
-const Board: React.FC<BoardProps> = ({ board, onBoardChange }) => {
-  const [modalOpen, setModalOpen] = useState(false);
+const Board: React.FC<BoardProps> = ({
+    board,
+    onBoardChange,
+    onAddColumn,
+    onAddTask,
+    onUpdateTask,
+    onDeleteTask
+  }) => {  const [modalOpen, setModalOpen] = useState(false);
   const [isSticky, setIsSticky] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+
+  // Функція для витягування справжнього ID з droppableId
+  const extractRealId = (droppableId: string): string => {
+    if (droppableId.startsWith('column-')) {
+      return droppableId.replace('column-', '');
+    }
+    return droppableId;
+  };
+
+  // Функція для витягування справжнього ID з draggableId
+  const extractRealDraggableId = (draggableId: string): string => {
+    if (draggableId.startsWith('column-')) {
+      return draggableId.replace('column-', '');
+    }
+    return draggableId;
+  };
 
   // Обробляємо подію прокрутки для фіксації заголовка
   useEffect(() => {
@@ -76,9 +102,18 @@ const Board: React.FC<BoardProps> = ({ board, onBoardChange }) => {
 
     // Якщо переміщуємо колонку
     if (type === 'column') {
+      const realDraggableId = extractRealDraggableId(draggableId);
       const newColumnOrder = Array.from(board.columnOrder);
-      newColumnOrder.splice(source.index, 1);
-      newColumnOrder.splice(destination.index, 0, draggableId);
+      
+      // Знаходимо індекс колонки в columnOrder
+      const sourceIndex = newColumnOrder.indexOf(realDraggableId);
+      if (sourceIndex === -1) {
+        console.error('Column not found in columnOrder:', realDraggableId);
+        return;
+      }
+
+      newColumnOrder.splice(sourceIndex, 1);
+      newColumnOrder.splice(destination.index, 0, realDraggableId);
 
       const newBoard = {
         ...board,
@@ -93,22 +128,28 @@ const Board: React.FC<BoardProps> = ({ board, onBoardChange }) => {
         await projectsApi.updateColumnOrder(board.id, newColumnOrder);
       } catch (error) {
         console.error('Error updating column order:', error);
-        // В разі помилки можна повернути початковий стан
-        // onBoardChange(board);
+        // В разі помилки повертаємо початковий стан
+        onBoardChange(board);
       }
       
       return;
     }
 
+    // Витягуємо справжні ID колонок
+    const sourceColumnId = extractRealId(source.droppableId);
+    const destinationColumnId = extractRealId(destination.droppableId);
+
     // Отримуємо початкову і кінцеву колонки
-    const startColumn = board.columns[source.droppableId];
-    const finishColumn = board.columns[destination.droppableId];
+    const startColumn = board.columns[sourceColumnId];
+    const finishColumn = board.columns[destinationColumnId];
 
     // Перевіряємо, чи існують колонки
     if (!startColumn || !finishColumn) {
       console.error('Missing column data:', { 
-        startColumnId: source.droppableId, 
-        finishColumnId: destination.droppableId 
+        sourceColumnId, 
+        destinationColumnId,
+        availableColumns: Object.keys(board.columns),
+        originalIds: { source: source.droppableId, destination: destination.droppableId }
       });
       return;
     }
@@ -128,7 +169,7 @@ const Board: React.FC<BoardProps> = ({ board, onBoardChange }) => {
         ...board,
         columns: {
           ...board.columns,
-          [newColumn.id]: newColumn,
+          [sourceColumnId]: newColumn,
         },
       };
 
@@ -137,11 +178,11 @@ const Board: React.FC<BoardProps> = ({ board, onBoardChange }) => {
 
       try {
         // Зберігаємо оновлений порядок задач на сервер
-        await columnsApi.updateTaskOrder(newColumn.id, newTaskIds);
+        await columnsApi.updateTaskOrder(sourceColumnId, newTaskIds);
       } catch (error) {
         console.error('Error updating task order:', error);
-        // В разі помилки можна повернути початковий стан
-        // onBoardChange(board);
+        // В разі помилки повертаємо початковий стан
+        onBoardChange(board);
       }
       
       return;
@@ -166,8 +207,8 @@ const Board: React.FC<BoardProps> = ({ board, onBoardChange }) => {
       ...board,
       columns: {
         ...board.columns,
-        [newStartColumn.id]: newStartColumn,
-        [newFinishColumn.id]: newFinishColumn,
+        [sourceColumnId]: newStartColumn,
+        [destinationColumnId]: newFinishColumn,
       },
     };
 
@@ -176,66 +217,78 @@ const Board: React.FC<BoardProps> = ({ board, onBoardChange }) => {
 
     try {
       // Зберігаємо переміщення задачі між колонками на сервер
-      await tasksApi.move(draggableId, destination.droppableId);
+      await tasksApi.move(draggableId, destinationColumnId);
       
       // Оновлюємо порядок задач у колонках
-      await columnsApi.updateTaskOrder(newStartColumn.id, startTaskIds);
-      await columnsApi.updateTaskOrder(newFinishColumn.id, finishTaskIds);
+      await columnsApi.updateTaskOrder(sourceColumnId, startTaskIds);
+      await columnsApi.updateTaskOrder(destinationColumnId, finishTaskIds);
     } catch (error) {
       console.error('Error moving task between columns:', error);
-      // В разі помилки можна повернути початковий стан
-      // onBoardChange(board);
+      // В разі помилки повертаємо початковий стан
+      onBoardChange(board);
     }
   };
 
   // Додавання нової колонки
-  const handleAddColumn = async (title: string) => {
-    setIsLoading(true);
+  // const handleAddColumn = async (title: string) => {
+  //   setIsLoading(true);
     
-    try {
-      // Створюємо нову колонку на сервері
-      const response = await columnsApi.create({
-        title,
-        projectId: board.id,
-      });
+  //   try {
+  //     // Створюємо нову колонку на сервері
+  //     const response = await columnsApi.create({
+  //       title,
+  //       projectId: board.id,
+  //     });
       
-      const newColumn = response.data;
+  //     const newColumn = response.data;
       
-      // Оновлюємо локальний стан з відповіддю від сервера
-      const newBoard = {
-        ...board,
-        columns: {
-          ...board.columns,
-          [newColumn.id]: {
-            id: newColumn.id,
-            title: newColumn.title,
-            taskIds: [],
-          },
-        },
-        columnOrder: [...board.columnOrder, newColumn.id],
-      };
+  //     // Оновлюємо локальний стан з відповіддю від сервера
+  //     const newBoard = {
+  //       ...board,
+  //       columns: {
+  //         ...board.columns,
+  //         [newColumn.id]: {
+  //           id: newColumn.id,
+  //           title: newColumn.title,
+  //           taskIds: newColumn.taskIds || [],
+  //         },
+  //       },
+  //       columnOrder: [...board.columnOrder, newColumn.id],
+  //     };
       
-      onBoardChange(newBoard);
-    } catch (error) {
-      console.error('Error adding column:', error);
-    } finally {
-      setIsLoading(false);
-      setModalOpen(false);
-    }
-  };
+  //     onBoardChange(newBoard);
+  //     setModalOpen(false);
+  //   } catch (error) {
+  //     console.error('Error adding column:', error);
+  //     // Показуємо повідомлення про помилку користувачеві
+  //     alert('Помилка при створенні колонки. Спробуйте ще раз.');
+  //   } finally {
+  //     setIsLoading(false);
+  //   }
+  // };
 
   // Видалення колонки
   const handleDeleteColumn = async (columnId: string) => {
     // Оновлюємо локальний стан для миттєвої зміни UI
     const updatedColumns = { ...board.columns };
+    const columnToDelete = updatedColumns[columnId];
+    
+    // Видаляємо задачі з цієї колонки
+    const updatedTasks = { ...board.tasks };
+    if (columnToDelete && columnToDelete.taskIds) {
+      columnToDelete.taskIds.forEach(taskId => {
+        delete updatedTasks[taskId];
+      });
+    }
+    
     delete updatedColumns[columnId];
-
     const newColumnOrder = board.columnOrder.filter(id => id !== columnId);
 
     const newBoard = {
       ...board,
       columns: updatedColumns,
       columnOrder: newColumnOrder,
+      tasks: updatedTasks,
     };
 
     onBoardChange(newBoard);
@@ -245,134 +298,135 @@ const Board: React.FC<BoardProps> = ({ board, onBoardChange }) => {
       await columnsApi.delete(columnId);
     } catch (error) {
       console.error('Error deleting column:', error);
-      // В разі помилки можна повернути початковий стан
-      // onBoardChange(board);
+      // В разі помилки повертаємо початковий стан
+      onBoardChange(board);
     }
   };
 
   // Додавання нової задачі в колонку
-  const handleAddTask = async (columnId: string, taskTitle: string, taskDescription: string, deadline?: string) => {
-    try {
-      // Створюємо нову задачу на сервері
-      const response = await tasksApi.create({
-        title: taskTitle,
-        description: taskDescription,
-        columnId: columnId,
-        projectId: board.id,
-        deadline: deadline,
-      });
+  // const handleAddTask = async (columnId: string, taskTitle: string, taskDescription: string, deadline?: string) => {
+  //   try {
+  //     // Створюємо нову задачу на сервері
+  //     const response = await tasksApi.create({
+  //       title: taskTitle,
+  //       description: taskDescription,
+  //       columnId: columnId,
+  //       projectId: board.id,
+  //       deadline: deadline,
+  //     });
 
-      const newTask = response.data;
+  //     const newTask = response.data;
 
-      // Отримуємо поточну колонку
-      const column = board.columns[columnId];
+  //     // Отримуємо поточну колонку
+  //     const column = board.columns[columnId];
       
-      // Перевіряємо, чи існує колонка
-      if (!column) {
-        console.error('Column not found:', columnId);
-        return;
-      }
+  //     // Перевіряємо, чи існує колонка
+  //     if (!column) {
+  //       console.error('Column not found:', columnId);
+  //       throw new Error('Колонка не знайдена');
+  //     }
       
-      // Оновлюємо локальний стан з відповіддю від сервера
-      const newBoard = {
-        ...board,
-        tasks: {
-          ...board.tasks,
-          [newTask.id]: {
-            id: newTask.id,
-            title: newTask.title,
-            description: newTask.description || '',
-            createdAt: newTask.createdAt,
-            deadline: newTask.deadline || undefined,
-            labels: newTask.labels || [],
-          },
-        },
-        columns: {
-          ...board.columns,
-          [columnId]: {
-            ...column,
-            taskIds: [...(column.taskIds || []), newTask.id],
-          },
-        },
-      };
+  //     // Оновлюємо локальний стан з відповіддю від сервера
+  //     const newBoard = {
+  //       ...board,
+  //       tasks: {
+  //         ...board.tasks,
+  //         [newTask.id]: {
+  //           id: newTask.id,
+  //           title: newTask.title,
+  //           description: newTask.description || '',
+  //           createdAt: newTask.createdAt,
+  //           deadline: newTask.deadline || undefined,
+  //           labels: newTask.labels || [],
+  //         },
+  //       },
+  //       columns: {
+  //         ...board.columns,
+  //         [columnId]: {
+  //           ...column,
+  //           taskIds: [...(column.taskIds || []), newTask.id],
+  //         },
+  //       },
+  //     };
 
-      onBoardChange(newBoard);
-    } catch (error) {
-      console.error('Error adding task:', error);
-    }
-  };
+  //     onBoardChange(newBoard);
+  //   } catch (error) {
+  //     console.error('Error adding task:', error);
+  //     throw error; // Re-throw to handle in Column component
+  //   }
+  // };
 
   // Оновлення існуючої задачі
-  const handleUpdateTask = async (taskId: string, updatedTask: Partial<Task>) => {
-    const task = board.tasks[taskId];
+  // const handleUpdateTask = async (taskId: string, updatedTask: Partial<Task>) => {
+  //   const task = board.tasks[taskId];
     
-    if (!task) {
-      console.error('Task not found:', taskId);
-      return;
-    }
+  //   if (!task) {
+  //     console.error('Task not found:', taskId);
+  //     return;
+  //   }
     
-    // Оновлюємо локальний стан для миттєвої зміни UI
-    const newBoard = {
-      ...board,
-      tasks: {
-        ...board.tasks,
-        [taskId]: {
-          ...task,
-          ...updatedTask,
-        },
-      },
-    };
+  //   // Оновлюємо локальний стан для миттєвої зміни UI
+  //   const newBoard = {
+  //     ...board,
+  //     tasks: {
+  //       ...board.tasks,
+  //       [taskId]: {
+  //         ...task,
+  //         ...updatedTask,
+  //       },
+  //     },
+  //   };
 
-    onBoardChange(newBoard);
+  //   onBoardChange(newBoard);
 
-    try {
-      // Оновлюємо задачу на сервері
-      await tasksApi.update(taskId, updatedTask);
-    } catch (error) {
-      console.error('Error updating task:', error);
-      // В разі помилки можна повернути початковий стан
-      // onBoardChange(board);
-    }
-  };
+  //   try {
+  //     // Оновлюємо задачу на сервері
+  //     await tasksApi.update(taskId, updatedTask);
+  //   } catch (error) {
+  //     console.error('Error updating task:', error);
+  //     // В разі помилки повертаємо початковий стан
+  //     onBoardChange(board);
+  //   }
+  // };
 
   // Видалення задачі
-  const handleDeleteTask = async (taskId: string, columnId: string) => {
-    const column = board.columns[columnId];
+  // const handleDeleteTask = async (taskId: string, columnId: string) => {
+  //   const column = board.columns[columnId];
     
-    if (!column) {
-      console.error('Column not found:', columnId);
-      return;
-    }
+  //   if (!column) {
+  //     console.error('Column not found:', columnId);
+  //     return;
+  //   }
     
-    // Оновлюємо локальний стан для миттєвої зміни UI
-    const newTaskIds = (column.taskIds || []).filter(id => id !== taskId);
+  //   // Оновлюємо локальний стан для миттєвої зміни UI
+  //   const newTaskIds = (column.taskIds || []).filter(id => id !== taskId);
 
-    const updatedTasks = { ...board.tasks };
-    delete updatedTasks[taskId];
+  //   const updatedTasks = { ...board.tasks };
+  //   delete updatedTasks[taskId];
 
-    const newBoard = {
-      ...board,
-      tasks: updatedTasks,
-      columns: {
-        ...board.columns,
-        [columnId]: {
-          ...column,
-          taskIds: newTaskIds,
-        },
-      },
-    };
+  //   const newBoard = {
+  //     ...board,
+  //     tasks: updatedTasks,
+  //     columns: {
+  //       ...board.columns,
+  //       [columnId]: {
+  //         ...column,
+  //         taskIds: newTaskIds,
+  //       },
+  //     },
+  //   };
 
-    onBoardChange(newBoard);
+  //   onBoardChange(newBoard);
 
-    try {
-      // Видаляємо задачу на сервері
-      await tasksApi.delete(taskId);
-    } catch (error) {
-      console.error('Error deleting task:', error);
-      // В разі помилки можна повернути початковий стан
-      // onBoardChange(board);
-    }
-  };
+  //   try {
+  //     // Видаляємо задачу на сервері
+  //     await tasksApi.delete(taskId);
+  //   } catch (error) {
+  //     console.error('Error deleting task:', error);
+  //     // В разі помилки повертаємо початковий стан
+  //     onBoardChange(board);
+  //   }
+  // };
 
   const headerClasses = [
     styles.boardHeader,
@@ -407,34 +461,34 @@ const Board: React.FC<BoardProps> = ({ board, onBoardChange }) => {
               {...provided.droppableProps}
               ref={provided.innerRef}
             >
-              {/* FIX: Add null check for columnOrder and ensure each column exists */}
-              {board.columnOrder && board.columnOrder.map((columnId, index) => {
+              {board.columnOrder.map((columnId, index) => {
                 const column = board.columns[columnId];
                 
-                // Skip rendering if column doesn't exist
+                // Пропускаємо відсутні колонки
                 if (!column) {
                   console.warn(`Column with ID ${columnId} not found`);
                   return null;
                 }
                 
-                // Make sure taskIds exists and is an array
+                // Переконуємося, що taskIds існує і є масивом
                 const taskIds = column.taskIds || [];
                 
-                // Filter out any undefined tasks
+                // Фільтруємо тільки існуючі задачі
                 const tasks = taskIds
                   .map(taskId => board.tasks[taskId])
                   .filter(Boolean);
 
                 return (
                   <Column
-                    key={column.id}
+                    key={column.id} // Використовуємо column.id як ключ
                     column={column}
                     tasks={tasks}
                     index={index}
-                    onAddTask={handleAddTask}
-                    onUpdateTask={handleUpdateTask}
-                    onDeleteTask={handleDeleteTask}
+                    onAddTask={onAddTask}
+                    onUpdateTask={onUpdateTask}
+                    onDeleteTask={onDeleteTask}
                     onDeleteColumn={handleDeleteColumn}
+              
                   />
                 );
               })}
@@ -461,7 +515,8 @@ const Board: React.FC<BoardProps> = ({ board, onBoardChange }) => {
       <CreateColumnModal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
-        onAddColumn={handleAddColumn}
+        onAddColumn={onAddColumn}
+        
       />
     </div>
   );

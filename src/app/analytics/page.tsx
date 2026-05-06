@@ -16,7 +16,8 @@ import {
 import { uk } from 'date-fns/locale';
 import MainLayout from '@/components/layout/MainLayout';
 import { Button } from '@/components/ui/Button/Button';
-import { analytics, auth, tasks as tasksApi } from '@/api/api'; // Импортируем API
+import { analytics, auth, tasks as tasksApi, projects as projectsApi } from '@/api/api';
+import { toast } from 'react-hot-toast';
 import styles from './page.module.css';
 
 // Типы данных
@@ -115,20 +116,59 @@ export default function AnalyticsPage() {
   useEffect(() => {
     const fetchUserData = async () => {
       try {
-        const response = await auth.me();
-        setUser(response.data);
+        // Перевіряємо авторизацію
+        const token = localStorage.getItem('authToken');
+        if (!token) {
+          router.push('/auth/login');
+          return;
+        }
+
+        // Отримуємо дані користувача
+        const userResponse = await auth.me();
+        setUser(userResponse.data);
         
-        // Здесь также можно получить недавние проекты, если это предусмотрено в API
-        // Например:
-        // const projectsResponse = await projects.getAll();
-        // setRecentProjects(projectsResponse.data.slice(0, 3));
+        // Спробуємо отримати проекти користувача через різні ендпоінти
+        let projects = [];
         
-        // Временный вариант из-за отсутствия метода API для получения недавних проектов
-        const projectsData = response.data.recentProjects || [];
-        setRecentProjects(projectsData);
+        try {
+          // Спочатку спробуємо через getUserProjects
+          const userProjectsResponse = await projectsApi.getUserProjects();
+          projects = userProjectsResponse.data || [];
+        } catch (userProjectsError) {
+          console.log('getUserProjects failed, trying getAll:', userProjectsError);
+          
+          try {
+            // Якщо не вдалося, спробуємо через getAll
+            const allProjectsResponse = await projectsApi.getAll();
+            projects = allProjectsResponse.data || [];
+          } catch (allProjectsError) {
+            console.log('getAll projects also failed:', allProjectsError);
+            
+            try {
+              // Останній шанс - спробуємо через recent projects
+              const recentProjectsResponse = await auth.getRecentProjects();
+              projects = recentProjectsResponse.data || [];
+              console.log('Using recent projects as fallback');
+            } catch (recentError) {
+              console.log('All project endpoints failed:', recentError);
+              projects = [];
+            }
+          }
+        }
+        
+        // Встановлюємо недавні проекти (беремо перші 5)
+        setRecentProjects(projects.slice(0, 5));
+        
       } catch (error) {
         console.error('Error fetching user data:', error);
-        router.push('/auth/login');
+                  //@ts-ignore
+        if (error?.response?.status === 401) {
+          localStorage.removeItem('authToken');
+          toast.error('Сесія закінчилась. Перенаправляємо на сторінку входу...');
+          router.push('/auth/login');
+        } else {
+          toast.error('Помилка при завантаженні даних користувача');
+        }
       }
     };
     
@@ -143,56 +183,229 @@ export default function AnalyticsPage() {
       setIsLoading(true);
       
       try {
-        // Вызываем соответствующий метод API в зависимости от выбранного фильтра времени
-        const params: { timeRange: string; startDate?: string; endDate?: string } = { 
-          timeRange: timeFilter === 'all' ? 'all' : timeFilter 
-        };
+        console.log(`Fetching analytics for timeFilter: ${timeFilter}`);
         
-        if (timeFilter === 'custom') {
-          params.startDate = customDateRange.start;
-          params.endDate = customDateRange.end;
+        // Спочатку отримуємо проекти користувача
+        let userProjects = [];
+        
+        try {
+          // Спробуємо отримати проекти користувача через різні ендпоінти
+          try {
+            const userProjectsResponse = await projectsApi.getUserProjects();
+            userProjects = userProjectsResponse.data || [];
+          } catch (userProjectsError) {
+            console.log('getUserProjects failed, trying getAll:', userProjectsError);
+            
+            try {
+              const allProjectsResponse = await projectsApi.getAll();
+              userProjects = allProjectsResponse.data || [];
+            } catch (allProjectsError) {
+              console.log('getAll projects also failed:', allProjectsError);
+              userProjects = [];
+            }
+          }
+          
+          console.log(`Found ${userProjects.length} user projects`);
+        } catch (projectsError) {
+          console.error('Error fetching user projects:', projectsError);
+          userProjects = [];
         }
         
-        // Получаем статистику
-        const statsResponse = await analytics.getStatistics(
-          params.timeRange, 
-          params.startDate, 
-          params.endDate
-        );
+        // Якщо немає проектів, встановлюємо пусті дані
+        if (userProjects.length === 0) {
+          setStatistics({
+            totalTasks: 0,
+            completedTasks: 0,
+            completionRate: 0,
+            overdueTasks: 0,
+            upcomingDeadlines: 0,
+            projectsData: []
+          });
+          setUpcomingTasks([]);
+          setOverdueTasks([]);
+          
+          console.log('No user projects found, setting empty analytics');
+        } else {
+          // Замість використання API аналітики, отримаємо задачі безпосередньо з проектів користувача
+          const allTasks: any[] = [];
+          const projectsStats: any[] = [];
+          
+          for (const project of userProjects) {
+            try {
+              const projectTasksResponse = await tasksApi.getAll(project.id);
+              const projectTasks = projectTasksResponse.data || [];
+              
+              console.log(`Project ${project.name}: ${projectTasks.length} tasks`);
+              
+              // Додаємо назву проекту до кожної задачі
+              const tasksWithProjectName = projectTasks.map((task: any) => ({
+                ...task,
+                projectName: project.name,
+                projectId: project.id
+              }));
+              
+              allTasks.push(...tasksWithProjectName);
+              
+              // Рахуємо статистику по проекту
+              // Припускаємо що завершені задачі мають columnName що містить "готово", "done", "завершено"
+              const completedTasks = projectTasks.filter((task: any) => 
+                task.columnName && (
+                  task.columnName.toLowerCase().includes('готово') ||
+                  task.columnName.toLowerCase().includes('done') ||
+                  task.columnName.toLowerCase().includes('завершено') ||
+                  task.columnName.toLowerCase().includes('complete')
+                )
+              );
+              
+              const completionRate = projectTasks.length > 0 
+                ? Math.round((completedTasks.length / projectTasks.length) * 100)
+                : 0;
+              
+              projectsStats.push({
+                id: project.id,
+                name: project.name,
+                tasksCount: projectTasks.length,
+                completedTasksCount: completedTasks.length,
+                columnsCount: 0, // Не маємо інформації про колонки
+                createdAt: project.createdAt || new Date().toISOString(),
+                updatedAt: project.updatedAt || new Date().toISOString(),
+                filteredTasksCount: projectTasks.length,
+                filteredCompletedTasksCount: completedTasks.length,
+                completionRate: completionRate
+              });
+              
+            } catch (projectError) {
+              console.error(`Error fetching tasks for project ${project.name}:`, projectError);
+                        //@ts-ignore
+              if (projectError?.response?.status === 401) {
+                localStorage.removeItem('authToken');
+                toast.error('Сесія закінчилась. Перенаправляємо на сторінку входу...');
+                router.push('/auth/login');
+                return;
+              }
+            }
+          }
+          
+          // Фільтруємо задачі по часовому діапазону якщо потрібно
+          let filteredTasks = allTasks;
+          if (timeFilter !== 'all') {
+            const now = new Date();
+            let startDate: Date;
+            
+            switch (timeFilter) {
+              case 'week':
+                startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+                break;
+              case 'month':
+                startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+                break;
+              case 'custom':
+                startDate = new Date(customDateRange.start);
+                const endDate = new Date(customDateRange.end);
+                filteredTasks = allTasks.filter(task => {
+                  const taskDate = new Date(task.createdAt);
+                  return taskDate >= startDate && taskDate <= endDate;
+                });
+                break;
+              default:
+                startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+            }
+            
+            if (timeFilter !== 'custom') {
+              filteredTasks = allTasks.filter(task => {
+                const taskDate = new Date(task.createdAt);
+                return taskDate >= startDate;
+              });
+            }
+          }
+          
+          // Рахуємо загальну статистику
+          const completedTasks = filteredTasks.filter((task: any) => 
+            task.columnName && (
+              task.columnName.toLowerCase().includes('готово') ||
+              task.columnName.toLowerCase().includes('done') ||
+              task.columnName.toLowerCase().includes('завершено') ||
+              task.columnName.toLowerCase().includes('complete')
+            )
+          );
+          
+          // Рахуємо прострочені задачі
+          const now = new Date();
+          const overdue = filteredTasks.filter((task: any) => 
+            task.deadline && 
+            new Date(task.deadline) < now && 
+            !completedTasks.some((ct: any) => ct.id === task.id)
+          );
+          
+          // Рахуємо наближені дедлайни (7 днів)
+          const nextWeek = new Date();
+          nextWeek.setDate(now.getDate() + 7);
+          
+          const upcoming = filteredTasks.filter((task: any) => 
+            task.deadline && 
+            new Date(task.deadline) > now && 
+            new Date(task.deadline) <= nextWeek && 
+            !completedTasks.some((ct: any) => ct.id === task.id)
+          );
+          
+          const completionRate = filteredTasks.length > 0 
+            ? Math.round((completedTasks.length / filteredTasks.length) * 100)
+            : 0;
+          
+          setStatistics({
+            totalTasks: filteredTasks.length,
+            completedTasks: completedTasks.length,
+            completionRate: completionRate,
+            overdueTasks: overdue.length,
+            upcomingDeadlines: upcoming.length,
+            projectsData: projectsStats.sort((a, b) => b.completionRate - a.completionRate)
+          });
+          
+          // Встановлюємо наближені та прострочені задачі
+          setUpcomingTasks(upcoming.slice(0, 10)); // Показуємо максимум 10
+          setOverdueTasks(overdue.slice(0, 10)); // Показуємо максимум 10
+          
+          console.log(`Analytics calculated: ${filteredTasks.length} total tasks, ${completedTasks.length} completed, ${overdue.length} overdue, ${upcoming.length} upcoming`);
+        }
         
-        // Приводим данные к требуемому формату
-        const apiStats: ApiStatistics = statsResponse.data;
-        
-        setStatistics({
-          totalTasks: apiStats.totalTasks,
-          completedTasks: apiStats.completedTasks,
-          completionRate: apiStats.completionRate,
-          overdueTasks: apiStats.overdueTasks,
-          upcomingDeadlines: apiStats.upcomingDeadlines,
-          projectsData: apiStats.projects
-        });
-        
-        // Получаем предстоящие задачи с дедлайнами
-        const upcomingResponse = await tasksApi.getUpcoming(7);
-        setUpcomingTasks(upcomingResponse.data);
-        
-        // Получаем просроченные задачи
-        const overdueResponse = await tasksApi.getOverdue();
-        setOverdueTasks(overdueResponse.data);
-        
-        setIsLoading(false);
       } catch (error) {
         console.error('Error fetching analytics data:', error);
+                  //@ts-ignore
+        if (error?.response?.status === 401) {
+          localStorage.removeItem('authToken');
+          toast.error('Сесія закінчилась. Перенаправляємо на сторінку входу...');
+          router.push('/auth/login');
+        } else {
+          toast.error('Помилка при завантаженні аналітики');
+          
+          // Встановлюємо пусті дані при помилці
+          setStatistics({
+            totalTasks: 0,
+            completedTasks: 0,
+            completionRate: 0,
+            overdueTasks: 0,
+            upcomingDeadlines: 0,
+            projectsData: []
+          });
+          setUpcomingTasks([]);
+          setOverdueTasks([]);
+        }
+      } finally {
         setIsLoading(false);
       }
     };
     
     fetchAnalyticsData();
-  }, [timeFilter, customDateRange, user]);
+  }, [timeFilter, customDateRange, user, router]);
   
   // Форматування дати
   const formatDate = (dateString: string) => {
-    return format(parseISO(dateString), 'dd.MM.yyyy', { locale: uk });
+    try {
+      return format(parseISO(dateString), 'dd.MM.yyyy', { locale: uk });
+    } catch (error) {
+      console.error('Error formatting date:', dateString, error);
+      return dateString;
+    }
   };
   
   // Відображення заглушки під час завантаження
@@ -249,13 +462,13 @@ export default function AnalyticsPage() {
               >
                 Всі
               </Button>
-              <Button 
+              {/* <Button 
                 variant={timeFilter === 'custom' ? 'primary' : 'outline'} 
                 size="sm"
                 onClick={() => setTimeFilter('custom')}
               >
                 Інший...
-              </Button>
+              </Button> */}
             </div>
             
             {timeFilter === 'custom' && (
@@ -310,7 +523,7 @@ export default function AnalyticsPage() {
                 </div>
               </div>
               
-              <div className={styles.statsCard}>
+              {/* <div className={styles.statsCard}>
                 <div className={styles.statsIconContainer}>
                   <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2" fill="none">
                     <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
@@ -321,7 +534,7 @@ export default function AnalyticsPage() {
                   <div className={styles.statsValue}>{statistics.completedTasks}</div>
                   <div className={styles.statsLabel}>Завершено задач</div>
                 </div>
-              </div>
+              </div> */}
               
               <div className={styles.statsCard}>
                 <div className={styles.statsIconContainer}>
@@ -336,7 +549,7 @@ export default function AnalyticsPage() {
                 </div>
               </div>
               
-              <div className={styles.statsCard}>
+              {/* <div className={styles.statsCard}>
                 <div className={styles.statsIconContainer}>
                   <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2" fill="none">
                     <path d="M12 2a10 10 0 1 0 10 10H12V2z" />
@@ -347,111 +560,75 @@ export default function AnalyticsPage() {
                 <div className={styles.statsContent}>
                   <div className={styles.statsValue}>{statistics.completionRate}%</div>
                   <div className={styles.statsLabel}>Відсоток виконання</div>
-                </div>
-              </div>
+                </div> */}
+              {/* </div> */}
             </div>
             
             {/* Графік прогресу по проектам */}
-            <div className={styles.projectsProgressSection}>
+            {/* <div className={styles.projectsProgressSection}>
               <h2 className={styles.sectionTitle}>Прогрес проектів</h2>
               
               <div className={styles.projectsProgressList}>
-                {statistics.projectsData.map((project) => (
-                  <div key={project.id} className={styles.projectProgressItem}>
-                    <div className={styles.projectInfoHeader}>
-                      <div className={styles.projectName}>{project.name}</div>
-                      <div className={styles.projectCompletionRate}>
-                        {project.completionRate}%
+                {statistics.projectsData && statistics.projectsData.length > 0 ? (
+                  statistics.projectsData.map((project) => (
+                    <div key={project.id} className={styles.projectProgressItem}>
+                      <div className={styles.projectInfoHeader}>
+                        <div className={styles.projectName}>{project.name}</div>
+                        <div className={styles.projectCompletionRate}>
+                          {project.completionRate || 0}%
+                        </div>
+                      </div>
+                      
+                      <div className={styles.progressBarContainer}>
+                        <div 
+                          className={styles.progressBar}
+                          style={{ width: `${project.completionRate || 0}%` }}
+                        ></div>
+                      </div>
+                      
+                      <div className={styles.projectStats}>
+                        <div className={styles.projectStat}>
+                          <span className={styles.statLabel}>Задачі:</span>
+                          <span className={styles.statValue}>
+                            {project.filteredCompletedTasksCount || project.completedTasksCount || 0} / {project.filteredTasksCount || project.tasksCount || 0}
+                          </span>
+                        </div>
+                        <div className={styles.projectStat}>
+                          <span className={styles.statLabel}>Оновлено:</span>
+                          <span className={styles.statValue}>
+                            {formatDate(project.updatedAt)}
+                          </span>
+                        </div>
                       </div>
                     </div>
-                    
-                    <div className={styles.progressBarContainer}>
-                      <div 
-                        className={styles.progressBar}
-                        style={{ width: `${project.completionRate}%` }}
-                      ></div>
-                    </div>
-                    
-                    <div className={styles.projectStats}>
-                      <div className={styles.projectStat}>
-                        <span className={styles.statLabel}>Задачі:</span>
-                        <span className={styles.statValue}>
-                          {project.filteredCompletedTasksCount} / {project.filteredTasksCount}
-                        </span>
-                      </div>
-                      <div className={styles.projectStat}>
-                        <span className={styles.statLabel}>Оновлено:</span>
-                        <span className={styles.statValue}>
-                          {formatDate(project.updatedAt)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-                
-                {statistics.projectsData.length === 0 && (
+                  ))
+                ) : (
                   <div className={styles.emptyState}>
                     <p>Немає проектів для відображення в обраному періоді.</p>
                   </div>
                 )}
               </div>
-            </div>
+            </div> */}
             
             {/* Список задач з дедлайнами */}
             <div className={styles.upcomingDeadlinesSection}>
               <h2 className={styles.sectionTitle}>Наближаються дедлайни</h2>
               
               <div className={styles.deadlinesList}>
-                {upcomingTasks.map((task) => (
-                  <div key={task.id} className={styles.deadlineItem}>
-                    <div className={styles.deadlineItemHeader}>
-                      <div className={styles.deadlineDate}>
-                        {task.deadline && formatDate(task.deadline)}
+                {upcomingTasks && upcomingTasks.length > 0 ? (
+                  upcomingTasks.map((task, idx) => (
+                    <div key={`${task.id}-${idx}`} className={styles.deadlineItem}>
+                      <div className={styles.deadlineItemHeader}>
+                        <div className={styles.deadlineDate}>
+                          {task.deadline && formatDate(task.deadline)}
+                        </div>
+                        <div className={styles.projectBadge}>
+                          {task.projectName}
+                        </div>
                       </div>
-                      <div className={styles.projectBadge}>
-                        {task.projectName}
+                      <div className={styles.deadlineTitle}>
+                        {task.title}
                       </div>
-                    </div>
-                    <div className={styles.deadlineTitle}>
-                      {task.title}
-                    </div>
-                    <Button 
-                      variant="outline" 
-                      size="sm"
-                      onClick={() => router.push(`/dashboard/${task.projectId}`)}
-                    >
-                      Перейти до задачі
-                    </Button>
-                  </div>
-                ))}
-                  
-                {upcomingTasks.length === 0 && (
-                  <div className={styles.emptyState}>
-                    <p>Немає наближених дедлайнів на наступний тиждень.</p>
-                  </div>
-                )}
-              </div>
-            </div>
-            
-            {/* Список прострочених задач */}
-            <div className={styles.overdueTasksSection}>
-              <h2 className={styles.sectionTitle}>Прострочені задачі</h2>
-              
-              <div className={styles.overdueList}>
-                {overdueTasks.map((task) => (
-                  <div key={task.id} className={styles.overdueItem}>
-                    <div className={styles.overdueItemHeader}>
-                      <div className={styles.overdueDate}>
-                        {task.deadline && formatDate(task.deadline)}
-                      </div>
-                      <div className={styles.projectBadge}>
-                        {task.projectName}
-                      </div>
-                    </div>
-                    <div className={styles.overdueTitle}>
-                      {task.title}
-                    </div>
-                    <div className={styles.overdueActions}>
                       <Button 
                         variant="outline" 
                         size="sm"
@@ -460,16 +637,66 @@ export default function AnalyticsPage() {
                         Перейти до задачі
                       </Button>
                     </div>
+                  ))
+                ) : (
+                  <div className={styles.emptyState}>
+                    <p>Немає наближених дедлайнів на наступний тиждень.</p>
                   </div>
-                ))}
-                
-                {overdueTasks.length === 0 && (
+                )}
+              </div>
+            </div>
+            
+            <div className={styles.overdueTasksSection}>
+              <h2 className={styles.sectionTitle}>Прострочені задачі</h2>
+              
+              <div className={styles.overdueList}>
+                {overdueTasks && overdueTasks.length > 0 ? (
+                  overdueTasks.map((task, idx) => (
+                    <div key={`${task.id}-${idx}`} className={styles.overdueItem}>
+                      <div className={styles.overdueItemHeader}>
+                        <div className={styles.overdueDate}>
+                          {task.deadline && formatDate(task.deadline)}
+                        </div>
+                        <div className={styles.projectBadge}>
+                          {task.projectName}
+                        </div>
+                      </div>
+                      <div className={styles.overdueTitle}>
+                        {task.title}
+                      </div>
+                      <div className={styles.overdueActions}>
+                        <Button 
+                          variant="outline" 
+                          size="sm"
+                          onClick={() => router.push(`/dashboard/${task.projectId}`)}
+                        >
+                          Перейти до задачі
+                        </Button>
+                      </div>
+                    </div>
+                  ))
+                ) : (
                   <div className={styles.emptyState}>
                     <p>Немає прострочених задач. Чудова робота!</p>
                   </div>
                 )}
               </div>
             </div>
+          </div>
+        )}
+        
+        {/* Повідомлення коли немає даних */}
+        {!statistics && !isLoading && (
+          <div className={styles.emptyState}>
+            <div className={styles.emptyIcon}>📊</div>
+            <h3>Аналітичних даних не знайдено</h3>
+            <p>Створіть проекти та задачі, щоб переглянути статистику.</p>
+            <Button 
+              variant="primary"
+              onClick={() => router.push('/dashboard')}
+            >
+              Перейти до проектів
+            </Button>
           </div>
         )}
       </div>

@@ -196,9 +196,9 @@ const handleSubmit = async (e: React.FormEvent) => {
               <span>Запам'ятати мене</span>
             </label>
             
-            <Link href="/auth/forgot-password" className={styles.link}>
+            {/* <Link href="/auth/forgot-password" className={styles.link}>
               Забули пароль?
-            </Link>
+            </Link> */}
           </div>
           
           <div className={styles.formActions}>

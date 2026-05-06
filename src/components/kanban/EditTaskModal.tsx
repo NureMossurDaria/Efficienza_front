@@ -27,6 +27,7 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
   const [labels, setLabels] = useState<string[]>([]);
   const [newLabel, setNewLabel] = useState('');
   const [errors, setErrors] = useState<{ title?: string; deadline?: string; general?: string }>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
   
   // Ініціалізуємо форму при відкритті модального вікна
   useEffect(() => {
@@ -36,24 +37,34 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
       
       // Форматуємо дату дедлайну для поля datetime-local
       if (task.deadline) {
-        const deadlineDate = new Date(task.deadline);
-        const formattedDeadline = new Date(deadlineDate.getTime() - deadlineDate.getTimezoneOffset() * 60000)
-          .toISOString()
-          .substring(0, 16);
-        setDeadline(formattedDeadline);
+        try {
+          const deadlineDate = new Date(task.deadline);
+          const formattedDeadline = new Date(deadlineDate.getTime() - deadlineDate.getTimezoneOffset() * 60000)
+            .toISOString()
+            .substring(0, 16);
+          setDeadline(formattedDeadline);
+        } catch (error) {
+          console.error('Error formatting deadline:', error);
+          setDeadline('');
+        }
       } else {
         setDeadline('');
       }
       
       // Встановлюємо мітки
       setLabels(task.labels || []);
+      
+      // Очищуємо помилки
+      setErrors({});
+      setIsSubmitting(false);
     }
   }, [isOpen, task]);
   
   // Очищення форми при закритті
   const handleClose = () => {
-    if (!isLoading) {
+    if (!isSubmitting && !isLoading) {
       setErrors({});
+      setIsSubmitting(false);
       onClose();
     }
   };
@@ -76,7 +87,7 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
   
   // Додавання нової мітки
   const handleAddLabel = () => {
-    if (isLoading) return;
+    if (isSubmitting || isLoading) return;
     
     if (newLabel.trim() && !labels.includes(newLabel.trim())) {
       setLabels([...labels, newLabel.trim()]);
@@ -86,17 +97,22 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
   
   // Видалення мітки
   const handleRemoveLabel = (labelToRemove: string) => {
-    if (isLoading) return;
+    if (isSubmitting || isLoading) return;
     setLabels(labels.filter(label => label !== labelToRemove));
   };
   
   // Обробка відправки форми
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent) => {
+    if (e) {
+      e.preventDefault();
+    }
     
-    if (!validateForm() || isLoading) {
+    if (!validateForm() || isSubmitting || isLoading) {
       return;
     }
+    
+    setIsSubmitting(true);
+    setErrors({});
     
     try {
       // Підготовка оновлених даних задачі
@@ -110,12 +126,16 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
       if (deadline) {
         updatedTask.deadline = new Date(deadline).toISOString();
       } else if (deadline === '' && task.deadline) {
-        // Якщо дедлайн був видалений, встановлюємо undefined
-        updatedTask.deadline = undefined;
+        //@ts-ignore
+        updatedTask.deadline = null;
       }
+      
+      console.log('Updating task with data:', updatedTask);
       
       // Оновлюємо задачу через API
       await onUpdateTask(updatedTask);
+      
+      console.log('Task updated successfully');
       
       // Закриваємо модальне вікно після успішного оновлення
       handleClose();
@@ -124,30 +144,32 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
       
       // Встановлюємо помилку від API
       setErrors({
-        general: error.response?.data?.message || 'Помилка при оновленні задачі'
+        general: error?.response?.data?.message || error?.message || 'Помилка при оновленні задачі'
       });
+    } finally {
+      setIsSubmitting(false);
     }
   };
   
   // Компонент футера модального вікна
   const modalFooter = (
-    <>
+    <div className={styles.modalFooter}>
       <Button 
         variant="ghost" 
         onClick={handleClose}
-        disabled={isLoading}
+        disabled={isSubmitting || isLoading}
       >
         Скасувати
       </Button>
       <Button 
         variant="primary" 
-        onClick={handleSubmit}
-        isLoading={isLoading}
-        disabled={isLoading || !title.trim()}
+        onClick={() => handleSubmit()}
+        isLoading={isSubmitting || isLoading}
+        disabled={isSubmitting || isLoading || !title.trim()}
       >
         Зберегти зміни
       </Button>
-    </>
+    </div>
   );
 
   return (
@@ -157,10 +179,10 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
       title="Редагувати задачу"
       footer={modalFooter}
       size="md"
-      closeOnEsc={!isLoading}
-      closeOnOverlayClick={!isLoading}
+      closeOnEsc={!isSubmitting && !isLoading}
+      closeOnOverlayClick={!isSubmitting && !isLoading}
     >
-      <form className={styles.form} onSubmit={handleSubmit}>
+      <form className={styles.form} onSubmit={handleSubmit} noValidate>
         {errors.general && (
           <div className={styles.errorMessage}>
             {errors.general}
@@ -181,7 +203,7 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
             error={errors.title}
             isRequired
             autoFocus
-            disabled={isLoading}
+            disabled={isSubmitting || isLoading}
           />
         </div>
         
@@ -195,7 +217,7 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={5}
-            disabled={isLoading}
+            disabled={isSubmitting || isLoading}
           />
         </div>
         
@@ -214,7 +236,7 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
             }}
             error={errors.deadline}
             placeholder="Виберіть дату та час"
-            disabled={isLoading}
+            disabled={isSubmitting || isLoading}
           />
           <div className={styles.hint}>
             Залиште поле порожнім, якщо немає строку виконання
@@ -234,7 +256,8 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
                   type="button"
                   onClick={() => handleRemoveLabel(label)}
                   aria-label="Видалити мітку"
-                  disabled={isLoading}
+                  disabled={isSubmitting || isLoading}
+                  className={styles.removeLabelButton}
                 >
                   <svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" strokeWidth="2" fill="none">
                     <line x1="18" y1="6" x2="6" y2="18" />
@@ -251,18 +274,18 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
               value={newLabel}
               onChange={(e) => setNewLabel(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !isLoading) {
+                if (e.key === 'Enter' && !isSubmitting && !isLoading) {
                   e.preventDefault();
                   handleAddLabel();
                 }
               }}
-              disabled={isLoading}
+              disabled={isSubmitting || isLoading}
             />
             <Button
               type="button"
               variant="outline"
               onClick={handleAddLabel}
-              disabled={isLoading || !newLabel.trim()}
+              disabled={isSubmitting || isLoading || !newLabel.trim()}
             >
               Додати
             </Button>
@@ -282,6 +305,9 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
             </span>
           </div>
         </div>
+        
+        {/* Скритий submit button для форми */}
+        <button type="submit" style={{ display: 'none' }} />
       </form>
     </Modal>
   );

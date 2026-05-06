@@ -2,23 +2,28 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { auth } from '@/api/api';
 import styles from './page.module.css';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button/Button';
 
-interface ClientVerifyProps {
-  token: string;
-}
-
-export default function ClientVerify({ token }: ClientVerifyProps) {
+export default function ClientVerify() {
   const router = useRouter();
   const [status, setStatus] = useState<'loading'|'success'|'error'>('loading');
   const [errorMessage, setErrorMessage] = useState('');
+  const params = useParams();
+  const token = Array.isArray(params.token) ? params.token[0] : params.token;
 
   useEffect(() => {
-    ;(async () => {
+    // Immediately check if token is undefined and set error state if it is
+    if (!token) {
+      setStatus('error');
+      setErrorMessage('Токен підтвердження відсутній');
+      return;
+    }
+
+    (async () => {
       try {
         const { data } = await auth.verifyEmail(token);
         localStorage.setItem('authToken', data.token ?? data.accessToken);

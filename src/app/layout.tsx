@@ -5,7 +5,7 @@ import '@/styles/variables.css';
 import '@/styles/animations.css';
 
 export const metadata: Metadata = {
-  title: 'KanbanFlow - Управління проектами та задачами',
+  title: 'Efficienza - Управління проектами та задачами',
   description: 'Ефективна система управління проектами, задачами та дедлайнами з інтеграцією з Google Calendar',
   keywords: 'kanban, управління проектами, задачі, дедлайни, Google Calendar, планування',
   authors: [{ name: 'Ваше ім\'я' }],

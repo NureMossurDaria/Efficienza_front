@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense } from 'react';
+import { use } from 'react';
 import ProjectClient from './ProjectClient';
 import styles from './page.module.css';
 import MainLayout from '@/components/layout/MainLayout';
@@ -18,9 +19,10 @@ function BoardLoader() {
 }
 
 // Convert the entire page component to a client component
-export default function ProjectPage({ params }: { params: { projectId: string } }) {
-  // We can safely access params.projectId without awaiting in a client component
-  const { projectId } = params;
+export default function ProjectPage({ params }: { params: Promise<{ projectId: string }> }) {
+  // Unwrap params Promise using React.use()
+  const unwrappedParams = use(params);
+  const { projectId } = unwrappedParams;
   
   return (
     <Suspense fallback={<BoardLoader />}>

@@ -1,22 +1,23 @@
-// src/api/api.ts
+// src/api/api.ts (оновлена версія)
 import axios from 'axios';
+import { toast } from 'react-hot-toast';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5005/api';
 
-// Створюємо екземпляр axios з базовим URL
+// Create axios instance with base URL
 const api = axios.create({
   baseURL: API_URL,
   headers: {
     'Content-Type': 'application/json',
   },
   // Add timeout to prevent hanging requests
-  timeout: 10000,
+  timeout: 15000,
 });
 
-// Додаємо інтерцептор для додавання токену авторизації до кожного запиту
+// Add interceptor to append auth token to each request
 api.interceptors.request.use(
   (config) => {
-    // Отримуємо токен з localStorage (якщо він є)
+    // Get token from localStorage (if available)
     let token;
     
     // Use try-catch to handle localStorage access errors (e.g., in SSR context)
@@ -26,7 +27,7 @@ api.interceptors.request.use(
       console.error('Error accessing localStorage:', error);
     }
     
-    // Якщо токен є, додаємо його до заголовків запиту
+    // If token exists, add it to request headers
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -38,38 +39,36 @@ api.interceptors.request.use(
   }
 );
 
-// Додаємо інтерцептор для обробки помилок
+// Add interceptor for error handling
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     // Check if error has response
     if (error.response) {
-      // Перевіряємо, чи це помилка 401 (Unauthorized)
+      // Check for 401 Unauthorized error
       if (error.response.status === 401) {
-        // Try to use localStorage only in browser environment
         try {
-          // Видаляємо токен і перенаправляємо на сторінку входу
+          // Remove token and redirect to login page
           localStorage.removeItem('authToken');
           
           // Only redirect in browser environment
           if (typeof window !== 'undefined') {
+            toast.error('Сесія закінчилась. Будь ласка, увійдіть знову.');
             window.location.href = '/auth/login';
           }
         } catch (e) {
           console.error('Error handling unauthorized response:', e);
         }
+      } else if (error.response.status === 500) {
+        toast.error('Сервер тимчасово недоступний. Спробуйте пізніше.');
       }
       
-      // Log error details for debugging
-      console.error('API Error:', {
-        status: error.response.status,
-        statusText: error.response.statusText,
-        data: error.response.data,
-        url: error.config?.url
-      });
+      
+      
     } else if (error.request) {
       // The request was made but no response was received
-      console.error('No response received:', error.request);
+      toast.error('Немає відповіді від сервера. Перевірте підключення до інтернету.');
+     
     } else {
       // Something happened in setting up the request
       console.error('Request setup error:', error.message);
@@ -79,7 +78,7 @@ api.interceptors.response.use(
   }
 );
 
-// Експортуємо API модулі для роботи з різними ресурсами
+// Export API modules for various resources
 export const auth = {
   register: (data: { email: string; password: string; fullName: string }) => 
     api.post('/auth/register', data),
@@ -89,14 +88,37 @@ export const auth = {
   
   me: () => api.get('/auth/me'),
   
-  verifyEmail: (token: string) => api.get(`/users/verify/${token}`),
+  // Нові методи для роботи з профілем
   
-  resendVerification: (email: string) => 
-    api.post('/auth/resend-verification', { email }),
+  // Оновлення даних профілю користувача
+  updateProfile: (data: { fullName?: string; email?: string }) => 
+    api.put('/auth/profile', data),
+  
+  // Зміна пароля
+  changePassword: (data: { currentPassword: string; newPassword: string }) => 
+    api.post('/auth/change-password', data),
+  
+  // Завантаження аватара
+  uploadAvatar: (formData: FormData) => 
+    api.post('/auth/avatar', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    }),
+  
+  // Видалення аватара
+  deleteAvatar: () => api.delete('/auth/avatar'),
+  
+  // Видалення облікового запису
+  deleteAccount: () => api.delete('/auth/account'),
+  
+  // Отримання недавніх проектів користувача
+  getRecentProjects: () => api.get('/auth/recent-projects'),
 };
 
 export const projects = {
-  getAll: () => api.get('/projects'),
+  getAll: (params?: { status?: string; sort?: string }) => 
+    api.get('/projects', { params }),
   
   getById: (id: string) => {
     // Validate id before making request
@@ -104,6 +126,11 @@ export const projects = {
       return Promise.reject(new Error('Invalid project ID'));
     }
     return api.get(`/projects/${id}`);
+  },
+  
+  getUserProjects: (limit?: number) => {
+    const params = limit ? { limit } : undefined;
+    return api.get('/projects/user', { params });
   },
   
   create: (data: { name: string; description?: string }) => 
@@ -264,6 +291,8 @@ export const tasks = {
 export const notifications = {
   getAll: () => api.get('/notifications'),
   
+  getUnread: () => api.get('/notifications/unread'),
+  
   markAsRead: (id: string) => {
     // Validate id before making request
     if (!id || id === 'undefined') {
@@ -320,4 +349,4 @@ export const analytics = {
   },
 };
 
-export default api;
+export default api

@@ -1,262 +1,441 @@
 /* src/app/profile/page.module.css */
 .profileContainer {
-    padding: var(--spacing-lg);
-    background-color: var(--neutral-50);
-    min-height: calc(100vh - var(--header-height));
-  }
-  
-  .profileHeader {
-    margin-bottom: var(--spacing-lg);
-  }
-  
-  .profileHeader h1 {
-    font-size: var(--font-size-2xl);
-    font-weight: 700;
-    color: var(--neutral-900);
-    margin: 0;
-  }
-  
-  .profileContent {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: var(--spacing-lg);
-    max-width: 800px;
-    margin: 0 auto;
-  }
-  
-  .profileCard,
-  .securityCard,
-  .dangerZoneCard {
-    background-color: var(--card-bg);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-md);
-    padding: var(--spacing-lg);
-  }
-  
-  .profileCard {
-    display: flex;
-    gap: var(--spacing-lg);
-  }
-  
-  .avatarSection {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--spacing-md);
-  }
-  
-  .avatar {
-    width: 120px;
-    height: 120px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 3px solid var(--primary-color);
-  }
-  
-  .avatarPlaceholder {
-    width: 120px;
-    height: 120px;
-    border-radius: 50%;
-    background-color: var(--primary-color);
-    color: white;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 3rem;
-    font-weight: 600;
-    border: 3px solid var(--primary-color);
-  }
-  
-  .profileDetails {
-    flex: 1;
-  }
-  
-  .viewMode {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-lg);
-  }
-  
-  .profileInfo {
-    margin-bottom: var(--spacing-md);
-  }
-  
-  .profileName {
-    font-size: var(--font-size-xl);
-    font-weight: 700;
-    color: var(--neutral-900);
-    margin: 0 0 var(--spacing-xs) 0;
-  }
-  
-  .profileEmail {
-    font-size: var(--font-size-md);
-    color: var(--neutral-600);
-    margin: 0;
+  padding: 2rem;
+  max-width: 800px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+/* Header */
+.profileHeader {
+  font-size: 1.75rem;
+  font-weight: 700;
+  margin-bottom: 1.5rem;
+  color: var(--text-primary);
+  position: relative;
+  padding-bottom: 0.75rem;
+}
+
+.profileHeader::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 60px;
+  height: 3px;
+  background-color: var(--accent-color);
+  border-radius: 2px;
+}
+
+/* Profile cards */
+.profileCard {
+  background-color: var(--bg-card);
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+  transition: all 0.2s ease;
+  border: 1px solid var(--border-color);
+}
+
+.profileCard:hover {
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+}
+
+.profileCard h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin-bottom: 1rem;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Profile info */
+.profileInfo {
+  margin-bottom: 1.5rem;
+  position: relative;
+}
+
+.profileInfo h2 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+  color: var(--text-primary);
+}
+
+.profileInfo p {
+  color: var(--text-secondary);
+  font-size: 1rem;
+}
+
+.emailDisplay {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.verificationBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: 1rem;
+  background-color: var(--warning-subtle);
+  color: var(--warning-text);
+  margin-top: 0.75rem;
+}
+
+.verificationBadge.verified {
+  background-color: var(--success-subtle);
+  color: var(--success-text);
+}
+
+.verificationIcon {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* Info grid */
+.infoGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.infoGrid > div {
+  padding: 0.75rem 1rem;
+  background-color: var(--bg-subtle);
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-subtle);
+}
+
+.infoGrid > div > div:first-child {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  margin-bottom: 0.375rem;
+  font-weight: 500;
+}
+
+.infoGrid > div > div:last-child {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+/* Profile Fields - NEW STYLES FOR INDIVIDUAL EDITING */
+.profileField {
+  margin-bottom: 1.5rem;
+  padding: 1rem;
+  background-color: var(--bg-field);
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-subtle);
+  transition: all 0.2s ease;
+}
+
+.profileField:hover {
+  border-color: var(--border-color);
+}
+
+.fieldHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.fieldHeader label {
+  font-weight: 600;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.fieldValue {
+  color: var(--text-primary);
+  font-size: 1rem;
+  padding: 0.5rem 0;
+  min-height: 1.5rem;
+  display: flex;
+  align-items: center;
+}
+
+.fieldActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Enhanced field styling when editing */
+.profileField:has(.fieldActions) {
+  border-color: var(--accent-color);
+  background-color: var(--bg-field-active);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+/* Form actions */
+.formActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+/* Error message */
+.errorMessage {
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  background-color: var(--error-bg);
+  color: var(--error-text);
+  border-radius: 0.5rem;
+  border-left: 4px solid var(--error-border);
+  font-size: 0.875rem;
+}
+
+/* Loading container */
+.loadingContainer, 
+.errorContainer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3rem;
+  text-align: center;
+  min-height: 60vh;
+}
+
+.spinner {
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 0.25rem solid var(--spinner-border, #f3f4f6);
+  border-top-color: var(--accent-color, #3b82f6);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin-bottom: 1rem;
+}
+
+.errorContainer h2 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+  color: var(--text-primary);
+}
+
+.errorContainer p {
+  color: var(--text-secondary);
+  margin-bottom: 1.5rem;
+}
+
+.errorActions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+/* Security Card */
+.securityCard .securityActions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.securityInfo {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.securityIcon {
+  width: 2rem;
+  height: 2rem;
+  color: var(--accent-color);
+}
+
+.securityInfo h3 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+  color: var(--text-primary);
+}
+
+.securityInfo p {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  max-width: 400px;
+}
+
+/* Danger Zone */
+.dangerZone {
+  border-color: var(--error-border);
+}
+
+.dangerZone h2 {
+  color: var(--error-text);
+}
+
+.dangerInfo {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.dangerIcon {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--error-text);
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+}
+
+.dangerInfo p {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+/* Button size variants for field editing */
+.fieldHeader button {
+  font-size: 0.875rem;
+  padding: 0.375rem 0.75rem;
+  height: auto;
+}
+
+/* Responsive */
+@media (max-width: 640px) {
+  .profileContainer {
+    padding: 1rem;
   }
   
   .infoGrid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: var(--spacing-md);
+    grid-template-columns: 1fr;
   }
   
-  .infoItem {
-    display: flex;
+  .formActions,
+  .fieldActions {
     flex-direction: column;
-    gap: var(--spacing-xs);
+    align-items: stretch;
   }
   
-  .infoLabel {
-    font-size: var(--font-size-sm);
-    color: var(--neutral-600);
-    font-weight: 500;
+  .formActions button,
+  .fieldActions button {
+    width: 100%;
   }
   
-  .infoValue {
-    font-size: var(--font-size-md);
-    color: var(--neutral-900);
-  }
-  
-  .profileActions {
-    margin-top: var(--spacing-md);
-  }
-  
-  .cardTitle {
-    font-size: var(--font-size-lg);
-    font-weight: 600;
-    color: var(--neutral-900);
-    margin: 0 0 var(--spacing-md) 0;
-    padding-bottom: var(--spacing-sm);
-    border-bottom: 1px solid var(--neutral-200);
-  }
-  
-  .editForm,
-  .passwordForm {
-    display: flex;
+  .fieldHeader {
     flex-direction: column;
-    gap: var(--spacing-md);
+    align-items: flex-start;
+    gap: 0.5rem;
   }
   
-  .formGroup {
-    margin-bottom: var(--spacing-sm);
-  }
-  
-  .formActions {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--spacing-sm);
-    margin-top: var(--spacing-sm);
-  }
-  
-  .errorMessage {
-    background-color: var(--error-light);
-    color: var(--error-color);
-    padding: var(--spacing-sm);
-    border-radius: var(--radius-md);
-    margin-bottom: var(--spacing-sm);
-    animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+  .fieldHeader button {
+    align-self: flex-end;
   }
   
   .securityActions {
-    display: flex;
     flex-direction: column;
-    gap: var(--spacing-md);
+    align-items: flex-start;
+    gap: 1rem;
   }
   
-  .dangerZoneContent {
-    background-color: var(--error-light);
-    border-radius: var(--radius-md);
-    padding: var(--spacing-md);
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-md);
+  .securityActions button {
+    width: 100%;
+  }
+}
+
+/* Extra small screens */
+@media (max-width: 480px) {
+  .profileField {
+    padding: 0.75rem;
   }
   
-  .dangerText {
-    color: var(--error-color);
-    margin: 0;
+  .fieldActions {
+    padding-top: 0.75rem;
   }
   
-  /* Завантаження */
-  .loadingContainer {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-height: calc(100vh - var(--header-height));
-    color: var(--neutral-700);
+  .profileCard {
+    padding: 1rem;
   }
-  
-  .spinner {
-    width: 40px;
-    height: 40px;
-    border: 3px solid var(--neutral-200);
-    border-radius: 50%;
-    border-top-color: var(--primary-color);
-    animation: spin 1s linear infinite;
-    margin-bottom: var(--spacing-md);
+}
+
+/* Animations */
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
-  
-  .errorContainer {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    min-height: calc(100vh - var(--header-height));
-    padding: var(--spacing-lg);
+}
+
+/* Smooth transitions for field editing */
+.profileField {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.fieldActions {
+  animation: slideIn 0.3s ease-out;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
   }
-  
-  .errorActions {
-    display: flex;
-    gap: var(--spacing-md);
-    margin-top: var(--spacing-lg);
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
-  
-  /* Анімації */
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
+}
+
+/* Focus states for better accessibility */
+.profileField:focus-within {
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+/* Dark mode variables */
+:root {
+  --text-primary: #1f2937;
+  --text-secondary: #4b5563;
+  --bg-card: #ffffff;
+  --bg-subtle: #f9fafb;
+  --bg-field: #ffffff;
+  --bg-field-active: #fefefe;
+  --border-color: #e5e7eb;
+  --border-subtle: #f3f4f6;
+  --accent-color: #3b82f6;
+  --spinner-border: #f3f4f6;
+  --error-bg: #fee2e2;
+  --error-text: #b91c1c;
+  --error-border: #ef4444;
+  --success-subtle: #d1fae5;
+  --success-text: #065f46;
+  --warning-subtle: #fef3c7;
+  --warning-text: #92400e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text-primary: #f9fafb;
+    --text-secondary: #9ca3af;
+    --bg-card: #1f2937;
+    --bg-subtle: #111827;
+    --bg-field: #1f2937;
+    --bg-field-active: #273541;
+    --border-color: #374151;
+    --border-subtle: #1f2937;
+    --accent-color: #3b82f6;
+    --spinner-border: #374151;
+    --error-bg: rgba(239, 68, 68, 0.1);
+    --error-text: #f87171;
+    --error-border: #ef4444;
+    --success-subtle: rgba(16, 185, 129, 0.1);
+    --success-text: #34d399;
+    --warning-subtle: rgba(245, 158, 11, 0.1);
+    --warning-text: #fbbf24;
   }
-  
-  @keyframes shake {
-    10%, 90% {
-      transform: translateX(-1px);
-    }
-    
-    20%, 80% {
-      transform: translateX(2px);
-    }
-    
-    30%, 50%, 70% {
-      transform: translateX(-4px);
-    }
-    
-    40%, 60% {
-      transform: translateX(4px);
-    }
-  }
-  
-  /* Адаптивні стилі */
-  @media (max-width: 768px) {
-    .profileContainer {
-      padding: var(--spacing-md);
-    }
-    
-    .profileCard {
-      flex-direction: column;
-    }
-    
-    .infoGrid {
-      grid-template-columns: 1fr;
-    }
-    
-    .formActions {
-      flex-direction: column;
-    }
-    
-    .formActions button {
-      width: 100%;
-    }
-  }
+}

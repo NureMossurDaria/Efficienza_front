@@ -1,4 +1,4 @@
-// src/components/auth/RegisterForm.tsx
+// src/components/auth/RegisterForm.tsx (оновлена версія)
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -92,8 +92,8 @@ const RegisterForm: React.FC<RegisterFormProps> = ({ onSubmit, isLoading = false
     try {
       setIsSubmitting(true);
       await onSubmit(formData.email, formData.password, formData.fullName);
-      // Перенаправлення на сторінку підтвердження email
-      router.push('/auth/verify');
+      // Перенаправлення на дашборд (обробляється в батьківському компоненті)
+      router.push('/dashboard');
     } catch (error: any) {
       // Обробка помилок від сервера
       if (error.message === 'EMAIL_EXISTS') {
